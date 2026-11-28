@@ -51,24 +51,47 @@ class StateManager:
         self.state = self._load()
 
     def _load(self) -> Dict[str, Any]:
-        """Load state from vault (if configured), then local file, or return default."""
+        """Load the freshest state: Vault (if configured) vs the local checkpoint.
+
+        A Vault copy only wins when it is at least as recent as the local file
+        (by ``last_run``). A stale Vault payload must never overwrite a newer
+        local checkpoint, or a resumed run would rewind to an older page token.
+        """
+        local_state = self._load_local()
+
         if self.vault:
             logger.info("Attempting to load state from remote Vault...")
             remote_state = self.vault.pull()
             if remote_state:
+                if local_state is not None and _is_newer(local_state, remote_state):
+                    logger.warning(
+                        "Remote Vault state (last_run=%s) is older than local checkpoint "
+                        "(last_run=%s); keeping the local checkpoint.",
+                        remote_state.get("last_run"),
+                        local_state.get("last_run"),
+                    )
+                    return local_state
                 logger.info("Successfully loaded state from remote Vault.")
                 return remote_state
 
-        if os.path.exists(self.filename):
-            try:
-                with open(self.filename, "r") as f:
-                    return json.load(f)
-            except json.JSONDecodeError as e:
-                logger.error(f"Failed to parse state file {self.filename}: {e}")
-            except Exception as e:
-                logger.error(f"Failed to load state file {self.filename}: {e}")
-                
+        if local_state is not None:
+            return local_state
         return self._default_state()
+
+    def _load_local(self) -> Optional[Dict[str, Any]]:
+        """Read the local state file, or None when it is absent or unreadable."""
+        if not os.path.exists(self.filename):
+            return None
+        try:
+            with open(self.filename, "r") as f:
+                data = json.load(f)
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse state file {self.filename}: {e}")
+            return None
+        except Exception as e:
+            logger.error(f"Failed to load state file {self.filename}: {e}")
+            return None
+        return data if isinstance(data, dict) else None
 
     def _default_state(self) -> Dict[str, Any]:
         """Return the default state structure."""
@@ -167,3 +190,25 @@ class StateManager:
     def is_resumable(self) -> bool:
         """Check if there's a valid state to resume from."""
         return self.state.get("next_page_token") is not None
+
+
+def _last_run(state: Dict[str, Any]) -> Optional[datetime]:
+    """Parse a state's ``last_run`` timestamp; None when missing or malformed."""
+    value = state.get("last_run")
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    # Compare naive and aware stamps on one footing (naive = local wall time).
+    return parsed.astimezone() if parsed.tzinfo is None else parsed
+
+
+def _is_newer(candidate: Dict[str, Any], other: Dict[str, Any]) -> bool:
+    """True when ``candidate`` has a valid last_run strictly newer than ``other``'s."""
+    mine = _last_run(candidate)
+    if mine is None:
+        return False
+    theirs = _last_run(other)
+    return theirs is None or mine > theirs

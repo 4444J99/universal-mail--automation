@@ -119,3 +119,73 @@ class TestStateManagerResumable:
     def test_not_resumable_after_complete(self, state_manager):
         state_manager.save(None, 100, {})
         assert state_manager.is_resumable() is False
+
+
+class TestVaultFreshness:
+    """A stale Vault payload must never overwrite a newer local checkpoint (#244)."""
+
+    @staticmethod
+    def _with_vault(monkeypatch, remote):
+        import core.state as state_mod
+
+        class FakeVault:
+            def __init__(self, **kwargs):
+                self.pushed = []
+
+            def pull(self):
+                return remote
+
+            def push(self, data, commit_message):
+                self.pushed.append(data)
+
+        monkeypatch.setattr(state_mod, "VaultSync", FakeVault)
+        monkeypatch.setenv("VAULT_REPO", "owner/vault")
+        monkeypatch.setenv("VAULT_PAT", "test-placeholder")
+
+    @staticmethod
+    def _write(path, **state):
+        with open(path, "w") as f:
+            json.dump(state, f)
+
+    def test_newer_local_checkpoint_beats_stale_vault(self, tmp_path, monkeypatch):
+        path = str(tmp_path / "state.json")
+        self._write(path, next_page_token="LOCAL", total_processed=900,
+                    history={}, last_run="2026-11-28T10:00:00", provider="gmail")
+        self._with_vault(monkeypatch, {"next_page_token": "STALE", "total_processed": 100,
+                                       "history": {}, "last_run": "2026-11-27T10:00:00"})
+        sm = StateManager(path)
+        assert sm.get_token() == "LOCAL"
+        assert sm.get_total() == 900
+
+    def test_newer_vault_beats_older_local(self, tmp_path, monkeypatch):
+        path = str(tmp_path / "state.json")
+        self._write(path, next_page_token="OLD", total_processed=100,
+                    history={}, last_run="2026-11-27T10:00:00")
+        self._with_vault(monkeypatch, {"next_page_token": "REMOTE", "total_processed": 900,
+                                       "history": {}, "last_run": "2026-11-28T10:00:00"})
+        assert StateManager(path).get_token() == "REMOTE"
+
+    def test_vault_wins_ties_and_when_local_is_missing_or_undated(self, tmp_path, monkeypatch):
+        remote = {"next_page_token": "REMOTE", "total_processed": 5,
+                  "history": {}, "last_run": "2026-11-28T10:00:00"}
+        self._with_vault(monkeypatch, remote)
+        missing = str(tmp_path / "missing.json")
+        assert StateManager(missing).get_token() == "REMOTE"
+        tie = str(tmp_path / "tie.json")
+        self._write(tie, next_page_token="LOCAL", last_run="2026-11-28T10:00:00")
+        assert StateManager(tie).get_token() == "REMOTE"
+        undated = str(tmp_path / "undated.json")
+        self._write(undated, next_page_token="LOCAL", last_run="not-a-date")
+        assert StateManager(undated).get_token() == "REMOTE"
+
+    def test_dated_local_beats_undated_vault(self, tmp_path, monkeypatch):
+        path = str(tmp_path / "state.json")
+        self._write(path, next_page_token="LOCAL", last_run="2026-11-28T10:00:00")
+        self._with_vault(monkeypatch, {"next_page_token": "REMOTE", "last_run": None})
+        assert StateManager(path).get_token() == "LOCAL"
+
+    def test_mixed_aware_and_naive_timestamps_compare(self, tmp_path, monkeypatch):
+        path = str(tmp_path / "state.json")
+        self._write(path, next_page_token="LOCAL", last_run="2026-11-28T10:00:00+00:00")
+        self._with_vault(monkeypatch, {"next_page_token": "REMOTE", "last_run": "2020-01-01T00:00:00"})
+        assert StateManager(path).get_token() == "LOCAL"

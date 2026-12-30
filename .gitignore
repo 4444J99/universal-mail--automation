@@ -2,6 +2,12 @@
 credentials.json
 token.pickle
 client_secret_*.json
+# Env files hold live credentials (rules from repo-standard; *.env covers the
+# prod.env that DEPLOY.md uses). Only the placeholder example may be committed.
+.env
+.env.*
+*.env
+!.env.example
 
 # Local protected-sender list (PII: real lawyer/banks/gov/self) — never commit.
 # Use config/protected_senders.example.txt as the template.

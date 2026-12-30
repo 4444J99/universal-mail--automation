@@ -2826,7 +2826,16 @@ const trackedFiles = (() => {
 gate('ignore', `RS-ignore ${ignoreFile} keeps secrets unstageable and declared build output out of the tree`, () => {
   assert.ok(exists(ignoreFile), `${ignoreFile} does not exist, and a repo with no ignore rules cannot stop a .env from being committed; install the repo-standard ignore ruleset`)
   const rules = parseIgnoreFile(read(ignoreFile))
-  for (const probe of SECRET_PROBES) {
+  // Fixed names alone would miss `!.env.prod` or `!config/.env.production`, so every negation
+  // also contributes the .env-family paths it could re-expose, in the directory it names.
+  const negationProbes = rules.filter((r) => r.rule.negate).flatMap((r) => {
+    const segs = r.raw.trim().replace(/^!\/?/, '').replace(/\/$/, '').split('/')
+    const base = segs.pop()
+    const dir = segs.map((d) => d.replace(/\*+/g, 'nested').replace(/\?/g, 'x') + '/').join('')
+    const names = ['', 'x', 'production'].map((fill) => base.replace(/\*+/g, fill).replace(/\?/g, 'x'))
+    return [...names, ...SECRET_PROBES].filter(isSecretName).map((name) => dir + name)
+  })
+  for (const probe of new Set([...SECRET_PROBES, ...negationProbes])) {
     const v = ignoreVerdict(rules, probe, false)
     assert.ok(v.ignored, v.by
       ? `${ignoreFile}:${v.by.n} re-exposes ${probe} through the negation "${v.by.raw}". The only names a negation may re-expose are the example files (${[...secretExamples].join(', ')}), because those carry placeholders instead of values`

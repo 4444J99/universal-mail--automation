@@ -224,9 +224,10 @@ const CONTRAST_FLOOR = 4.5
 
 // ── the ignore ruleset (RS-ignore) ───────────────────────────────────────────────────────
 // The probe set: the .env names that hold real credentials in real repos. `.env` on its own is
-// the common half-fix, which is why every variant is probed separately. The example names are
+// the common half-fix, which is why every variant is probed separately, and `prod.env` stands for
+// the `*.env` form that DEPLOY.md uses. The example names are
 // the only ones a negation may re-expose, because they carry placeholders by convention.
-const SECRET_PROBES = ['.env', '.env.local', '.env.production', '.env.development', '.env.test', '.env.staging']
+const SECRET_PROBES = ['.env', '.env.local', '.env.production', '.env.development', '.env.test', '.env.staging', 'prod.env']
 const SECRET_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.defaults']
 
 // ─────────────────────────────────────────────────────────────────────────── runner
@@ -242,7 +243,21 @@ const exists = (rel) => existsSync(join(ROOT, rel))
 // text, never a heading or a voice violation. CommonMark §4.5: a fence is three-or-more
 // backticks OR tildes (the tilde form is how you show a block containing backticks).
 const FENCE_LINE = /^\s*(?:```|~~~)/
-const stripFences = (text) => text.replace(/^[ \t]*(```|~~~)[\s\S]*?^[ \t]*\1[^\n]*$/gm, '').replace(/^[ \t]*(```|~~~)[\s\S]*$/m, '')
+// A fence closes only on the same character, at least as long, with nothing after it, so a
+// four-backtick block may contain a three-backtick line. An unclosed fence runs to the end.
+const stripFences = (text) => {
+  let open = null
+  return text.split('\n').filter((line) => {
+    const m = line.match(/^[ \t]*(`{3,}|~{3,})(.*)$/)
+    if (open) {
+      if (m && m[1][0] === open[0] && m[1].length >= open.length && !m[2].trim()) open = null
+      return false
+    }
+    // a backtick fence cannot carry a backtick in its info string; that line is inline code
+    if (m && !(m[1][0] === '`' && m[2].includes('`'))) { open = m[1]; return false }
+    return true
+  }).join('\n')
+}
 const h2s = (text) => [...text.matchAll(/^## +(.+?)\s*$/gm)].map((m) => m[1])
 
 // minimal glob: literal directory path + one basename with `*` wildcards (e.g.
@@ -819,7 +834,7 @@ if (typeof countsCfg !== 'object' || Array.isArray(countsCfg)) bad('"counts" mus
 else {
   for (const [id, spec] of Object.entries(countsCfg)) {
     if (isComment(id)) continue
-    if (typeof spec !== 'object' || Array.isArray(spec)) { bad(`"counts.${id}" must be an object`); continue }
+    if (spec === null || typeof spec !== 'object' || Array.isArray(spec)) { bad(`"counts.${id}" must be an object`); continue }
     for (const k of Object.keys(spec)) if (!isComment(k) && !['pattern', 'docs', 'glob', 'file', 'lineRegex', 'under', 'minMentions'].includes(k)) bad(`unknown key "counts.${id}.${k}"`)
     if (typeof spec.pattern !== 'string') { bad(`"counts.${id}.pattern" is required (a regex with one capture group for the number)`); continue }
     let re
@@ -960,7 +975,7 @@ for (const { where, raw } of CONFIG_PATH_KEYS()) {
 const disabled = {}
 for (const [id, v] of Object.entries(checksCfg)) {
   if (isComment(id)) continue
-  if (typeof v !== 'object' || Array.isArray(v) || v.enabled !== false || typeof v.why !== 'string' || !v.why.trim()) {
+  if (v === null || typeof v !== 'object' || Array.isArray(v) || v.enabled !== false || typeof v.why !== 'string' || !v.why.trim()) {
     bad(`"checks.${id}" must be { "enabled": false, "why": "<non-empty reason>" } is required: a check is on by default and cannot be silently weakened`)
     continue
   }
@@ -2781,7 +2796,9 @@ const ignoreRuleFor = (raw) => {
   if (dirOnly) p = p.slice(0, -1)
   const anchored = p.slice(0, -1).includes('/') || p.startsWith('/')
   if (p.startsWith('/')) p = p.slice(1)
+  // git reads `\x` as a literal x, so unescape before the regex escaping below
   const body = p.split('/').map((seg) => seg
+    .replace(/\\(.)/g, '$1')
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*\*/g, '\u0000')
     .replace(/\*/g, '[^/]*')
@@ -2791,8 +2808,11 @@ const ignoreRuleFor = (raw) => {
   try { re = new RegExp(`^${body}$`) } catch { re = null }
   return { negate, dirOnly, anchored, re }
 }
-const ignoreMatches = (rule, path, isDir) => {
-  if (rule.re === null) return false
+// `scope` is the directory of the ignore file a rule came from; it only governs paths below it.
+const ignoreMatches = (rule, fullPath, isDir, scope = '') => {
+  if (rule.re === null || !fullPath.startsWith(scope)) return false
+  const path = fullPath.slice(scope.length)
+  if (!path) return false
   if (rule.dirOnly && !isDir) return false
   if (rule.anchored) return rule.re.test(path)
   const segs = path.split('/')
@@ -2805,7 +2825,7 @@ const ignoreVerdict = (rules, path, isDir) => {
     const sub = segs.slice(0, depth).join('/')
     const asDir = depth < segs.length ? true : isDir
     let verdict = null, by = null
-    for (const r of rules) if (ignoreMatches(r.rule, sub, asDir)) { verdict = !r.rule.negate; by = r }
+    for (const r of rules) if (ignoreMatches(r.rule, sub, asDir, r.scope)) { verdict = !r.rule.negate; by = r }
     if (verdict === true) return { ignored: true, by }
     if (depth === segs.length) return { ignored: verdict === true, by }
   }
@@ -2817,33 +2837,39 @@ const parseIgnoreFile = (text) => text.split('\n')
   .map((l) => ({ ...l, rule: ignoreRuleFor(l.raw) }))
 
 const secretExamples = new Set([...SECRET_EXAMPLES, ...ignoreAllowExamples])
-const isSecretName = (base) => /^\.env(\.[^/]+)?$/.test(base) && !secretExamples.has(base)
+const isSecretName = (base) => /^\.env(\.[^/]+)?$|\.env$/.test(base) && !secretExamples.has(base)
 // Tracked-file evidence needs git. Without it the rules leg still runs and this leg says so.
 const trackedFiles = (() => {
-  try { return execFileSync('git', ['ls-files', '--cached'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean) } catch { return null }
+  try { return execFileSync('git', ['ls-files', '--cached', '-z'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\0').filter(Boolean) } catch { return null }
 })()
 
 gate('ignore', `RS-ignore ${ignoreFile} keeps secrets unstageable and declared build output out of the tree`, () => {
   assert.ok(exists(ignoreFile), `${ignoreFile} does not exist, and a repo with no ignore rules cannot stop a .env from being committed; install the repo-standard ignore ruleset`)
-  const rules = parseIgnoreFile(read(ignoreFile))
+  // Deeper ignore files override shallower ones, so they are appended in depth order. Without git
+  // only the root file is read; the tracked leg below names that gap.
+  const nested = (trackedFiles ?? []).filter((f) => f.endsWith('/.gitignore') && f !== ignoreFile && exists(f))
+    .sort((a, b) => a.split('/').length - b.split('/').length)
+  const rules = [ignoreFile, ...nested].flatMap((file) => parseIgnoreFile(read(file))
+    .map((r) => ({ ...r, file, scope: file === ignoreFile ? '' : file.slice(0, -'.gitignore'.length) })))
   // Fixed names alone would miss `!.env.prod` or `!config/.env.production`, so every negation
-  // also contributes the .env-family paths it could re-expose, in the directory it names.
+  // also contributes the secret names it could re-expose, in the directory it names. `zz-probe`
+  // is a name no literal rule lists, so re-ignoring a few known names cannot hide a wildcard.
   const negationProbes = rules.filter((r) => r.rule.negate).flatMap((r) => {
-    const segs = r.raw.trim().replace(/^!\/?/, '').replace(/\/$/, '').split('/')
+    const segs = r.raw.trim().replace(/^!\/?/, '').replace(/\/$/, '').replace(/\\(.)/g, '$1').split('/')
     const base = segs.pop()
-    const dir = segs.map((d) => d.replace(/\*+/g, 'nested').replace(/\?/g, 'x') + '/').join('')
-    const names = ['', 'x', 'production'].map((fill) => base.replace(/\*+/g, fill).replace(/\?/g, 'x'))
+    const dir = r.scope + segs.map((d) => d.replace(/\*+/g, 'nested').replace(/\?/g, 'x') + '/').join('')
+    const names = ['', 'zz-probe', 'production'].map((fill) => base.replace(/\*+/g, fill).replace(/\?/g, 'x'))
     return [...names, ...SECRET_PROBES].filter(isSecretName).map((name) => dir + name)
   })
   for (const probe of new Set([...SECRET_PROBES, ...negationProbes])) {
     const v = ignoreVerdict(rules, probe, false)
     assert.ok(v.ignored, v.by
-      ? `${ignoreFile}:${v.by.n} re-exposes ${probe} through the negation "${v.by.raw}". The only names a negation may re-expose are the example files (${[...secretExamples].join(', ')}), because those carry placeholders instead of values`
-      : `${ignoreFile} does not ignore ${probe}. A bare ".env" rule leaves every variant open, which is exactly where real credentials live. Add:\n        .env\n        .env.*\n        !.env.example`)
+      ? `${v.by.file}:${v.by.n} re-exposes ${probe} through the negation "${v.by.raw}". The only names a negation may re-expose are the example files (${[...secretExamples].join(', ')}), because those carry placeholders instead of values`
+      : `${ignoreFile} does not ignore ${probe}. A bare ".env" rule leaves every variant open, which is exactly where real credentials live. Add:\n        .env\n        .env.*\n        !.env.example\n        *.env`)
   }
   for (const g of ignoreGenerated) {
     const v = ignoreVerdict(rules, g.path, true)
-    assert.ok(v.ignored, `${ignoreFile} does not ignore the declared generated path "${g.raw}" (ignore.generated); build output in the diff is noise hiding signal${v.by ? `; the last rule to match was ${ignoreFile}:${v.by.n} "${v.by.raw}"` : ''}`)
+    assert.ok(v.ignored, `${ignoreFile} does not ignore the declared generated path "${g.raw}" (ignore.generated); build output in the diff is noise hiding signal${v.by ? `; the last rule to match was ${v.by.file}:${v.by.n} "${v.by.raw}"` : ''}`)
   }
 })
 

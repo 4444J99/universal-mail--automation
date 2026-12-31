@@ -9,7 +9,7 @@ bundle** you build yourself, with a LaunchAgent for daily scheduling.
 > that appears under it before this notice is removed is not from this project.
 
 - Console commands: **`umail`** (unified CLI) and **`umail-mcp`** (MCP server)
-- Python: **3.9+** for the core/Gmail engine (the `mcp` extra requires 3.10+)
+- Python: **3.10+**
 
 ---
 
@@ -38,8 +38,8 @@ and surfaces as extras, from the root of the checkout:
 | `outlook`  | Outlook.com / Microsoft Graph          | `pip install ".[outlook]"`   |
 | `yaml`     | `config.yaml` support                  | `pip install ".[yaml]"`      |
 | `api`      | FastAPI HTTP surface + Stripe billing  | `pip install ".[api]"`       |
-| `mcp`      | MCP server (`umail-mcp`, Python 3.10+) | `pip install ".[mcp]"`       |
-| `all`      | everything except `mcp`                | `pip install ".[all]"`       |
+| `mcp`      | MCP server (`umail-mcp`)               | `pip install ".[mcp]"`       |
+| `all`      | every extra above, including `mcp`     | `pip install ".[all]"`       |
 
 ```bash
 # Example: Gmail + Outlook + YAML config

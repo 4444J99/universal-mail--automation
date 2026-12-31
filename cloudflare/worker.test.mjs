@@ -187,3 +187,11 @@ test("unit: govProtected / isProtectedDomain boundaries", () => {
   assert.equal(isProtectedDomain("purchase.com"), false);
   assert.equal(isProtectedDomain(""), false);
 });
+
+test("server.json names no installable package while none is published", async () => {
+  const response = await worker.fetch(new Request("https://demo.test/server.json"), {});
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.packages, undefined);
+  assert.equal(body.remotes[0].url, "https://demo.test/mcp");
+});

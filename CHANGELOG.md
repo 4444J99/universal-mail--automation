@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Git now ignores `.env`, `.env.*`, and `*.env` files
 - INSTALL no longer recommends a PyPI name that this project does not own
+- The MCP `server.json` (committed, API, and share demo) no longer lists that PyPI
+  package; restore the entry when the package is published
 
 ## [0.1.0] - 2026-02-11
 

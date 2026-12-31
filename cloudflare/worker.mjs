@@ -412,14 +412,7 @@ function serverRegistry(base) {
     description:
       "Email triage an agent can't misuse: it can't archive a protected sender, and every action returns a verifiable receipt.",
     version: "0.1.0",
-    packages: [
-      {
-        registryType: "pypi",
-        identifier: "universal-mail-automation",
-        version: "0.1.0",
-        transport: { type: "stdio" },
-      },
-    ],
+    // No packages entry until the project publishes to PyPI (see api/well_known.py).
     remotes: [{ type: "streamable-http", url: `${base}/mcp` }],
   };
 }

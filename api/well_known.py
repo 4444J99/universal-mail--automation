@@ -92,14 +92,8 @@ def build_server_registry(base_url: str) -> dict:
             "sender, and every action returns a verifiable receipt."
         ),
         "version": __version__,
-        "packages": [
-            {
-                "registryType": "pypi",
-                "identifier": "universal-mail-automation",
-                "version": __version__,
-                "transport": {"type": "stdio"},
-            }
-        ],
+        # No "packages" entry until the project publishes to PyPI: naming an
+        # unclaimed package would let anyone who registers it reach installers.
         "remotes": [{"type": "streamable-http", "url": f"{base}/mcp"}],
     }
 

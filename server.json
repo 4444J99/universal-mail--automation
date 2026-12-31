@@ -3,16 +3,6 @@
   "name": "io.github.4444j99/universal-mail-automation",
   "description": "Email triage an agent can't misuse: it can't archive a protected sender, and every action returns a verifiable receipt.",
   "version": "0.2.0",
-  "packages": [
-    {
-      "registryType": "pypi",
-      "identifier": "universal-mail-automation",
-      "version": "0.2.0",
-      "transport": {
-        "type": "stdio"
-      }
-    }
-  ],
   "remotes": [
     {
       "type": "streamable-http",

@@ -1,5 +1,6 @@
 """Tests for the static web dashboard served by the API app."""
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -41,6 +42,10 @@ def test_dashboard_developer_links_resolve():
     body = r.json()
     assert body["name"] == "io.github.a-organvm/universal-mail-automation"
     assert body["remotes"][0]["url"] == "http://testserver/mcp"
+    # Nothing is published yet, so no manifest may name an installable package.
+    assert "packages" not in body
+    committed = json.loads(Path("server.json").read_text(encoding="utf-8"))
+    assert "packages" not in committed
 
 
 def test_dashboard_interactive_controls_use_real_api_states():

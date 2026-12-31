@@ -3,7 +3,6 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
 
 # Universal Communications Synth
-### (Universal Mail Automation)
 
 [![CI](https://github.com/4444J99/universal-mail--automation/actions/workflows/ci.yml/badge.svg)](https://github.com/4444J99/universal-mail--automation/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/badge/coverage-pending-lightgrey)](https://github.com/4444J99/universal-mail--automation)
@@ -13,7 +12,11 @@
 [![Python](https://img.shields.io/badge/lang-Python-informational)](https://github.com/4444J99/universal-mail--automation)
 
 
-**A modular communications triage and routing synth across Mail (Gmail, Outlook, iCloud), SMS (Twilio), and Event Webhooks — powered by multi-channel identity resolution, Eisenhower priority tiers, declarative patchbay routing, and provable safety gates.**
+**One rules engine for triaging Gmail, Outlook, iCloud, and Mail.app, with priority tiers and safety gates.**
+
+Universal Communications Synth is also published as Universal Mail Automation.
+
+A modular communications triage and routing synth across Mail (Gmail, Outlook, iCloud), SMS (Twilio), and Event Webhooks — powered by multi-channel identity resolution, Eisenhower priority tiers, declarative patchbay routing, and provable safety gates.
 
 ---
 
@@ -35,10 +38,10 @@
   - [Data Models](#data-models)
 - [Installation and Quick Start](#installation-and-quick-start)
   - [Prerequisites](#prerequisites)
-  - [Automated Deployment](#automated-deployment)
+  - [Automated Setup](#automated-setup)
   - [Manual Setup](#manual-setup)
   - [First Run](#first-run)
-- [CLI Reference](#cli-reference)
+- [Usage](#usage)
   - [Labeling Commands](#labeling-commands)
   - [Reporting Commands](#reporting-commands)
   - [Triage Commands](#triage-commands)
@@ -56,9 +59,12 @@
 - [Scheduling and Daily Automation](#scheduling-and-daily-automation)
 - [Cross-Organ Context](#cross-organ-context)
 - [Related Work](#related-work)
+- [Evidence-driven private workflow](#evidence-driven-private-workflow)
+- [Caveats](#caveats)
 - [Contributing](#contributing)
-- [License](#license)
+- [Contact](#contact)
 - [Author](#author)
+- [License](#license)
 
 ---
 
@@ -78,7 +84,7 @@ Universal Mail Automation is a Python-based email triage system that applies a u
 
 1. **Unified Rules Engine** — A single taxonomy of 28 hierarchical categories (`Dev/GitHub`, `Finance/Banking`, `AI/Services`, `Travel`, `Marketing`, etc.) defined as regex patterns in `core/rules.py`. Define a rule once, and it applies to every provider.
 
-2. **Eisenhower Matrix Prioritization** — Every email is assigned to one of four priority tiers (Critical, Important, Delegate, Reference) that determine whether it stays in the inbox, gets archived, gets starred, or simply gets categorized for later retrieval.
+2. **Eisenhower Matrix Prioritization** — Every email is assigned to one of four priority tiers (Critical, Important, Delegate, Reference) that determine whether it stays in the inbox, gets archived, gets starred, or only gets categorized for later retrieval.
 
 3. **Time-Based Escalation** — Emails that remain unprocessed age into higher priority tiers. A Tier 4 (Reference) email that sits for 72+ hours automatically escalates to Tier 1 (Critical), ensuring nothing falls through the cracks.
 
@@ -286,7 +292,7 @@ Each tier is encoded as a frozen `PriorityTier` dataclass with `keep_in_inbox`, 
 
 ### VIP Sender System
 
-VIP senders bypass the normal categorization pipeline entirely. When a sender matches a VIP pattern, the system uses the VIP's configured tier and starring behavior regardless of which category rule would normally match. VIP senders can optionally override the label assignment itself via `label_override`, or allow normal categorization to proceed while simply forcing the tier upward.
+VIP senders bypass the normal categorization pipeline entirely. When a sender matches a VIP pattern, the system uses the VIP's configured tier and starring behavior regardless of which category rule would normally match. VIP senders can optionally override the label assignment itself via `label_override`, or allow normal categorization to proceed while only forcing the tier upward.
 
 VIP senders are configured in two ways:
 1. **At runtime** via `add_vip_sender()` in `core/rules.py` (for programmatic use).
@@ -418,9 +424,9 @@ python3 cli.py label --provider imap --host imap.mail.me.com
 
 ---
 
-## CLI Reference
+## Usage
 
-The CLI (`cli.py`) is built on `argparse` and provides eight subcommands — `label`, `report`, `health`, `escalate`, `summary`, `pending`, `vip`, and `triage` — each accepting a shared `--provider {gmail,imap,mailapp,outlook}` flag (default `gmail`) to target a specific email service. The global flag `-v/--verbose` enables debug logging and applies to every subcommand.
+The CLI (`cli.py`) is built on `argparse` and provides subcommands for triage, reporting, and operator workflows; `python3 cli.py --help` lists them all. The core triage commands are `label`, `report`, `health`, `escalate`, `summary`, `pending`, `vip`, and `triage`, each accepting a shared `--provider {gmail,imap,mailapp,outlook}` flag (default `gmail`) to target a specific email service. The global flag `-v/--verbose` enables debug logging and applies to every subcommand.
 
 ### Labeling Commands
 
@@ -949,6 +955,21 @@ Universal Mail Automation sits within **ORGAN-III (Ergon)** — the Commerce org
 
 ---
 
+## Evidence-driven private workflow
+
+The [evidence workflow guide](docs/evidence-workflow.md) documents account-scoped observations, independent obligations, private ops views, transaction verification and explicit rollout blockers. The [implementation receipt](docs/reviews/2026-09-08-evidence-workflow.md) distinguishes offline validation from live mailbox changes.
+
+---
+
+## Caveats
+
+- Categorization reads the sender and subject only, not the message body. A misleading subject can put a message in the wrong category.
+- Any message older than 72 hours below Tier 1 escalates to Critical, so the first `escalate` run on an old backlog can promote a lot of mail. Start with `--dry-run`.
+- The Mail.app provider and launchd scheduling need macOS. Provider features differ; see the [capabilities matrix](#provider-capabilities-matrix).
+- The [public demo](https://uma.4444j99.dev) is a read-only showcase, not the production backend.
+
+---
+
 ## Contributing
 
 This repository is part of a coordinated multi-org system. Contributions are welcome, particularly:
@@ -958,7 +979,7 @@ This repository is part of a coordinated multi-org system. Contributions are wel
 - **Testing** — Unit tests for the rules engine and provider implementations
 - **Documentation** — Usage guides, configuration examples, troubleshooting
 
-Please open an issue before submitting large changes to discuss approach and scope.
+Please open an issue before submitting large changes to discuss approach and scope. Setup, checks, and the review path are in [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -968,17 +989,14 @@ For questions, issues, or contributions, visit the repository on GitHub: [@4444j
 
 ---
 
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
-
----
-
 ## Author
 
 **[@4444j99](https://github.com/4444j99)**
 
 Part of the [ORGAN-III: Ergon](https://github.com/organvm-iii-ergon) organization — Commerce, SaaS, and productivity tooling.
-# Evidence-driven private workflow
 
-The [evidence workflow guide](docs/evidence-workflow.md) documents account-scoped observations, independent obligations, private ops views, transaction verification and explicit rollout blockers. The [implementation receipt](docs/reviews/2026-09-08-evidence-workflow.md) distinguishes offline validation from live mailbox changes.
+---
+
+## License
+
+MIT License. See [LICENSE](LICENSE) for details.

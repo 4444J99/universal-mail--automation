@@ -1,20 +1,28 @@
 # Installation
 
-Universal Mail Automation ships three ways: a **PyPI wheel** (the unified
-`umail` CLI), an **editable source checkout** for development, and a
-self-contained **macOS bundle** with a LaunchAgent for daily scheduling.
+Universal Mail Automation installs two ways today: from **source** (the
+unified `umail` CLI, regular or editable), or as a self-contained **macOS
+bundle** you build yourself, with a LaunchAgent for daily scheduling.
 
-- Package name on PyPI: **`universal-mail-automation`**
+> **Not on PyPI.** No version has been published there. Do not run
+> `pip install universal-mail-automation`: the name is unclaimed, so any package
+> that appears under it before this notice is removed is not from this project.
+
 - Console commands: **`umail`** (unified CLI) and **`umail-mcp`** (MCP server)
-- Python: **3.9+** for the core/Gmail engine (the `mcp` extra requires 3.10+)
+- Python: **3.10+**
 
 ---
 
-## 1. Install from PyPI (recommended)
+## 1. Install from source (recommended)
 
 ```bash
-# Default install — Gmail provider only
-pip install universal-mail-automation
+git clone https://github.com/4444J99/universal-mail--automation.git
+cd universal-mail--automation
+
+python3 -m venv .venv && source .venv/bin/activate
+
+# Default install: Gmail provider only
+pip install .
 
 umail --version
 umail health --provider gmail
@@ -23,36 +31,27 @@ umail health --provider gmail
 ### Optional extras
 
 The base install is intentionally lean (Gmail only). Pull in other providers
-and surfaces as extras:
+and surfaces as extras, from the root of the checkout:
 
-| Extra      | Adds                                   | Install                                          |
-|------------|----------------------------------------|--------------------------------------------------|
-| `outlook`  | Outlook.com / Microsoft Graph          | `pip install "universal-mail-automation[outlook]"` |
-| `yaml`     | `config.yaml` support                  | `pip install "universal-mail-automation[yaml]"`    |
-| `api`      | FastAPI HTTP surface + Stripe billing  | `pip install "universal-mail-automation[api]"`     |
-| `mcp`      | MCP server (`umail-mcp`, Python 3.10+) | `pip install "universal-mail-automation[mcp]"`     |
-| `all`      | everything except `mcp`                | `pip install "universal-mail-automation[all]"`     |
+| Extra      | Adds                                   | Install                      |
+|------------|----------------------------------------|------------------------------|
+| `outlook`  | Outlook.com / Microsoft Graph          | `pip install ".[outlook]"`   |
+| `yaml`     | `config.yaml` support                  | `pip install ".[yaml]"`      |
+| `api`      | FastAPI HTTP surface + Stripe billing  | `pip install ".[api]"`       |
+| `mcp`      | MCP server (`umail-mcp`)               | `pip install ".[mcp]"`       |
+| `all`      | every extra above, including `mcp`     | `pip install ".[all]"`       |
 
 ```bash
 # Example: Gmail + Outlook + YAML config
-pip install "universal-mail-automation[outlook,yaml]"
+pip install ".[outlook,yaml]"
 ```
-
-> Using a virtualenv is recommended to isolate dependencies:
-> ```bash
-> python3 -m venv .venv && source .venv/bin/activate
-> pip install universal-mail-automation
-> ```
 
 ---
 
-## 2. Install from source
+## 2. Development install
 
 ```bash
-git clone https://github.com/4444J99/universal-mail--automation.git
-cd universal-mail--automation
-
-python3 -m venv .venv && source .venv/bin/activate
+# From the checkout, with the virtualenv active:
 pip install -e ".[all,dev]"      # editable install with all extras + dev tools
 
 # Run the test suite (offline, no accounts needed)
